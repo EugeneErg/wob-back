@@ -21,6 +21,9 @@ php artisan serve       # then open http://localhost:8000/
 composer check          # phpstan, then phpstan level 8 on the domain, then phpunit
 ```
 
+To put the game on a server, see [deploy/README.md](deploy/README.md): one command
+brings up the game, this backend, the database and the run checker.
+
 There is no website here — the game is a separate Vue application. But `/` is not
 empty: it answers with the service name and the list of endpoints, and it does so
 without touching the session or the database. A bare 404 at the root would look

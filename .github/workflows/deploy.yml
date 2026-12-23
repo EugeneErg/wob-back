@@ -22,11 +22,22 @@ jobs:
       SECURE_COOKIE: 'false'
     steps:
       - uses: actions/checkout@v4
-      - run: sudo ss -ltnup '( sport = :443 or sport = :80 )'
       - run: ./deploy/up.sh
       - run: ./deploy/smoke.sh http://localhost
       - name: Второй запуск ничего не ломает
         run: ./deploy/up.sh && ./deploy/smoke.sh http://localhost
+      - name: База возвращается из копии
+        run: |
+          count() { docker compose --env-file deploy/.env -f deploy/compose.yaml exec -T db psql -U wob -Atc 'select count(*) from levels'; }
+          before=$(count)
+          docker compose --env-file deploy/.env -f deploy/compose.yaml restart backup
+          sleep 10
+          copy=$(ls -t deploy/backups/wob-*.sql.gz | head -1)
+          docker compose --env-file deploy/.env -f deploy/compose.yaml exec -T db psql -U wob -c 'delete from stories'
+          test "$(count)" = 0
+          ./deploy/restore.sh "$copy"
+          test "$before" -gt 0 && test "$(count)" = "$before"
+          ./deploy/smoke.sh http://localhost
       - if: failure()
         run: |
           sudo ss -ltnup '( sport = :443 or sport = :80 )'
