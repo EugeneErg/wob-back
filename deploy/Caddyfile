@@ -1,0 +1,26 @@
+{
+	frankenphp
+}
+
+# Домен — и сертификат Caddy получает и продлевает сам.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Игра и сервер на одном адресе: кука сессии ходит только между своими.
+	@server path /api/* /sanctum/* /up
+	handle @server {
+		root * /app/public
+		php_server
+	}
+
+	handle {
+		root * /game
+		# Имя собранного файла меняется вместе с содержимым, поэтому хранить его
+		# можно вечно. Страницу — нельзя: по ней узнают про новые имена.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		header / Cache-Control "no-cache"
+		file_server
+	}
+}

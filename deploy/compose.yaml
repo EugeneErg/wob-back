@@ -1,0 +1,119 @@
+# Вся игра на одном сервере: `./deploy/up.sh` из корня репозитория.
+
+name: wob
+
+x-app: &app
+  image: wob-app
+  restart: unless-stopped
+  environment: &env
+    APP_NAME: wob
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?запустите ./deploy/up.sh}
+    APP_URL: https://${DOMAIN:?не задан DOMAIN}
+    SITE_ADDRESS: ${SITE_ADDRESS:-${DOMAIN}}
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_DATABASE: wob
+    DB_USERNAME: wob
+    DB_PASSWORD: ${DB_PASSWORD:?запустите ./deploy/up.sh}
+    CACHE_STORE: database
+    QUEUE_CONNECTION: sync
+    SESSION_DRIVER: database
+    SESSION_LIFETIME: "43200"
+    SESSION_SAME_SITE: lax
+    SESSION_SECURE_COOKIE: ${SECURE_COOKIE:-true}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    WOB_VERIFIER_URL: http://verifier:8090/verify
+  volumes:
+    - media:/app/storage/app
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  app:
+    <<: *app
+    build: &build
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: app
+      additional_contexts:
+        game: ${GAME_SOURCE:-https://github.com/EugeneErg/wob.git#main}
+      args:
+        GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - media:/app/storage/app
+      - caddy:/data
+    healthcheck:
+      test: ["CMD", "php", "artisan", "migrate:status"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # Раз в минуту отдаёт новые рекорды на проверку.
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck: { disable: true }
+    depends_on:
+      app: { condition: service_healthy }
+
+  verifier:
+    image: wob-verifier
+    build:
+      <<: *build
+      target: verifier
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wob
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: wob
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wob -d wob"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Раз в сутки — копия базы в deploy/backups, две недели истории.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          f=/backups/wob-$$(date +%F-%H%M).sql.gz
+          # Пишем рядом и переименовываем: оборванная копия не сойдёт за целую.
+          if pg_dump -h db -U wob wob > /tmp/dump.sql && gzip -c /tmp/dump.sql > "$$f.part"; then
+            mv "$$f.part" "$$f"
+            find /backups -name 'wob-*.sql.gz' -mtime +14 -delete
+          else
+            echo "копия не удалась" >&2
+          fi
+          rm -f /tmp/dump.sql
+          sleep 86400
+        done
+
+volumes:
+  db:
+  media:
+  caddy:
