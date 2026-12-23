@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Wob\Publishing\Infrastructure\Persistence\Database;
 
 use Illuminate\Database\ConnectionInterface;
+use stdClass;
 use Wob\Library\Application\Query\AssetsForContent;
 use Wob\Library\Domain\Model\Asset;
 use Wob\Publishing\Application\Query\CatalogReadModel;
 use Wob\Publishing\Domain\Service\ContentGate;
 use Wob\Publishing\Domain\ValueObject\ContentSnapshot;
+use Wob\Publishing\Domain\ValueObject\ReleaseId;
 
 final readonly class DatabaseCatalogReadModel implements CatalogReadModel
 {
@@ -159,11 +161,42 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
             return null;
         }
 
+        return $this->withAssets($level);
+    }
+
+    public function linked(ReleaseId $releaseId, string $levelId): ?array
+    {
+        $row = $this->db->table('releases')
+            ->join('stories', 'stories.id', '=', 'releases.story_id')
+            ->where('releases.id', $releaseId->value)
+            ->whereNotNull('releases.author_cleared_at')
+            ->select(['releases.id', 'releases.number', 'releases.content', 'stories.public_id', 'stories.title'])
+            ->first();
+
+        if ($row === null) {
+            return null;
+        }
+
+        $level = self::snapshot($row->content)->level($levelId);
+
+        return $level === null ? null : [
+            'releaseId' => $row->id,
+            'version' => (int) $row->number,
+            'story' => ['id' => $row->public_id, 'title' => $row->title],
+            ...$this->withAssets($level),
+        ];
+    }
+
+    /**
+     * Ассеты уровня — вместе с ним, а не отдельной справкой: уровень без них не
+     * показать, и второй круг между нажатием и первым кадром игрок заметит.
+     *
+     * @return array<string, mixed>
+     */
+    private function withAssets(stdClass $level): array
+    {
         return [
             'level' => $level,
-            // Ассеты этого уровня — вместе с ним, а не отдельной справкой:
-            // уровень без них не показать, и второй круг между нажатием и
-            // первым кадром игрок заметит.
             'assets' => array_map(
                 static fn (Asset $a): array => [
                     'id' => $a->id->value,
@@ -174,6 +207,18 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
                 ($this->assets)([$level]),
             ),
         ];
+    }
+
+    private static function snapshot(string $content): ContentSnapshot
+    {
+        $decoded = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
+
+        return new ContentSnapshot(
+            $decoded->chapters ?? [],
+            $decoded->levels ?? [],
+            $decoded->startNodeId ?? null,
+            $decoded->backdrop ?? null,
+        );
     }
 
     /**
@@ -201,13 +246,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
             return null;
         }
 
-        $decoded = json_decode((string) $row->content, false, 512, JSON_THROW_ON_ERROR);
-        $content = new ContentSnapshot(
-            $decoded->chapters ?? [],
-            $decoded->levels ?? [],
-            $decoded->startNodeId ?? null,
-            $decoded->backdrop ?? null,
-        );
+        $content = self::snapshot((string) $row->content);
 
         if ($playerId !== null) {
             return $content;

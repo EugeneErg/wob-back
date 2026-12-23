@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Wob\Publishing\Application\Query;
 
+use Wob\Publishing\Domain\ValueObject\ReleaseId;
+
 /**
  * What there is to play.
  *
@@ -56,4 +58,14 @@ interface CatalogReadModel
      * @return array<string, mixed>|null
      */
     public function level(string $storyId, string $levelId, ?string $playerId): ?array;
+
+    /**
+     * Один уровень названного выпуска — для того, кто пришёл по ссылке.
+     *
+     * Без вопроса «кто спрашивает»: разрешением служит сама ссылка, и проверять
+     * её надо до этого вызова.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function linked(ReleaseId $releaseId, string $levelId): ?array;
 }

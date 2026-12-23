@@ -7,6 +7,7 @@ namespace Wob\Publishing\Infrastructure\Laravel;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\ServiceProvider;
 use Wob\Library\Domain\Service\ContentHasher;
+use Wob\Publishing\Domain\Repository\LevelLinkRepository;
 use Wob\Publishing\Domain\Repository\ReleaseCompletionRepository;
 use Wob\Publishing\Domain\Repository\ReleaseRepository;
 use Wob\Publishing\Domain\Repository\EditSessionRepository;
@@ -22,6 +23,7 @@ use Wob\Publishing\Domain\Service\LevelClearance;
 use Wob\Publishing\Domain\Service\LevelSimilarity;
 use Wob\Publishing\Domain\Service\RunVerifier;
 use Wob\Publishing\Domain\Service\VoteCarryOver;
+use Wob\Publishing\Infrastructure\Persistence\Database\DatabaseLevelLinkRepository;
 use Wob\Publishing\Infrastructure\Persistence\Database\DatabaseCatalogReadModel;
 use Wob\Publishing\Infrastructure\Persistence\Database\DatabaseLevelClearance;
 use Wob\Publishing\Infrastructure\Persistence\Database\DatabaseReleaseCompletionRepository;
@@ -127,6 +129,14 @@ final class PublishingServiceProvider extends ServiceProvider
             SaveSlotRepository::class,
             static fn (Container $c): SaveSlotRepository => new DatabaseSaveSlotRepository(
                 $c->make('db')->connection(),
+            ),
+        );
+
+        $this->app->singleton(
+            LevelLinkRepository::class,
+            static fn (Container $c): LevelLinkRepository => new DatabaseLevelLinkRepository(
+                $c->make('db')->connection(),
+                $c->make(\Wob\Shared\Domain\Clock::class),
             ),
         );
 

@@ -15,6 +15,7 @@ use Wob\Progress\Presentation\Http\Controller\ProgressController;
 use Wob\Achievements\Presentation\Http\Controller\AwardController;
 use Wob\Publishing\Presentation\Http\Controller\CatalogController;
 use Wob\Publishing\Presentation\Http\Controller\ForkController;
+use Wob\Publishing\Presentation\Http\Controller\LinkController;
 use Wob\Publishing\Presentation\Http\Controller\RecordController;
 use Wob\Publishing\Presentation\Http\Controller\ReleaseController;
 use Wob\Publishing\Presentation\Http\Controller\SlotController;
@@ -50,6 +51,11 @@ Route::get("catalog/{storyId}", [CatalogController::class, "play"]);
 // игроку перед картой нужны имена и хеши, а не полтора мегабайта уровней,
 // из которых он откроет один.
 Route::get("catalog/{storyId}/levels/{levelId}", [CatalogController::class, "level"]);
+
+// Один уровень по ссылке — без входа, и гость получает ровно его: ни карты, ни
+// соседей. Витрину гостя это не расширяет: код случайный, и выдаёт его только
+// вошедший (см. ниже), так что собрать адрес из присланной карты нельзя.
+Route::get("links/{code}", [LinkController::class, "show"]);
 
 // Байты файла — открыты, как и витрина, и по той же причине: выпущенную
 // историю играют посторонние, а состоит она из своих картинок и звуков.
@@ -142,6 +148,9 @@ Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     // Rating a level, and how the release is doing against the canon bar.
     Route::post("releases/{releaseId}/levels/{levelId}/vote", [VoteController::class, "store"]);
     Route::get("releases/{releaseId}/standing", [VoteController::class, "standing"]);
+
+    // The address to send a friend.
+    Route::post("releases/{releaseId}/levels/{levelId}/link", [LinkController::class, "store"]);
 
     // Editing someone else's story, and offering the result back. The fork is
     // born on the first change, never on merely opening the editor.
