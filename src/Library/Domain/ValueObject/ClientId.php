@@ -24,7 +24,7 @@ abstract readonly class ClientId
 {
     final public function __construct(public string $value)
     {
-        if (preg_match("/^[A-Za-z0-9_-]{1,64}$/", $value) !== 1) {
+        if (preg_match("/^[A-Za-z0-9_-]{1,64}$/D", $value) !== 1) {
             throw InvariantViolation::because(
                 sprintf("%s must be 1-64 characters of [A-Za-z0-9_-], got \"%s\"", static::label(), $value),
             );

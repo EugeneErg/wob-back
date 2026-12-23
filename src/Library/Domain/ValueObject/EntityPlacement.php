@@ -52,7 +52,7 @@ final readonly class EntityPlacement implements JsonSerializable
         if ($id === "" || mb_strlen($id) > 64) {
             throw InvariantViolation::because("Entity id must be 1-64 characters");
         }
-        if (preg_match("/^[a-z0-9-]{1,64}$/", $type) !== 1) {
+        if (preg_match("/^[a-z0-9-]{1,64}$/D", $type) !== 1) {
             throw InvariantViolation::because(sprintf("Entity type \"%s\" is not a valid type name", $type));
         }
         if ($asset !== null && ($asset === "" || mb_strlen($asset) > 64)) {

@@ -21,7 +21,7 @@ final readonly class ContentHash
 {
     public function __construct(public string $value)
     {
-        if (preg_match("/^[0-9a-f]{8}$/", $value) !== 1) {
+        if (preg_match("/^[0-9a-f]{8}$/D", $value) !== 1) {
             throw InvariantViolation::because("Content hash must be 8 lowercase hex characters");
         }
     }
