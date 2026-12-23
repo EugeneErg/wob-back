@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.env
+vendor
+node_modules
+tests
+storage/app/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+database/database.sqlite
+deploy/.env
+deploy/backups

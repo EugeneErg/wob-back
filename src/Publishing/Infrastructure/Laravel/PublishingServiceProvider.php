@@ -58,7 +58,7 @@ final class PublishingServiceProvider extends ServiceProvider
             static fn (Container $c): RunVerifier => new HttpRunVerifier(
                 (string) config('wob.verifier.endpoint'),
                 $c->make(\Wob\Library\Application\Query\AssetsForContent::class),
-                $c->make(\Psr\Http\Client\ClientInterface::class),
+                self::patient($c->make(\Psr\Http\Client\ClientInterface::class)),
                 $c->make(\Psr\Http\Message\RequestFactoryInterface::class),
                 $c->make(\GuzzleHttp\Psr7\HttpFactory::class),
             ),
@@ -163,5 +163,19 @@ final class PublishingServiceProvider extends ServiceProvider
             LevelClearance::class,
             static fn (Container $c): LevelClearance => new DatabaseLevelClearance($c->make('db')->connection()),
         );
+    }
+
+    /**
+     * The shared client gives up after fifteen seconds, which is right for a
+     * page and wrong here: replaying a long chapter takes longer than that. Such
+     * a run would be reported as unanswered every minute and never settled.
+     *
+     * Only the scheduled check waits on this, never a visitor.
+     */
+    private static function patient(\Psr\Http\Client\ClientInterface $http): \Psr\Http\Client\ClientInterface
+    {
+        return $http instanceof \GuzzleHttp\Client
+            ? new \GuzzleHttp\Client(['timeout' => 1800, 'connect_timeout' => 3])
+            : $http;
     }
 }

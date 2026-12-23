@@ -1,0 +1,30 @@
+name: Размещение
+
+# Собирается и поднимается ли всё вместе. Дорого гонять на каждую правку,
+# поэтому только когда меняется то, из чего оно складывается.
+on:
+  pull_request:
+    paths: ['deploy/**', '.dockerignore', 'composer.*', 'database/migrations/**', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  up:
+    name: Поднимается одной командой
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOMAIN: localhost
+      # Без домена сертификат не выдадут, поэтому здесь — обычный http.
+      SITE_ADDRESS: ':80'
+      SECURE_COOKIE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy/up.sh
+      - run: ./deploy/smoke.sh http://localhost
+      - name: Второй запуск ничего не ломает
+        run: ./deploy/up.sh && ./deploy/smoke.sh http://localhost
+      - if: failure()
+        run: docker compose -f deploy/compose.yaml logs --tail 80
