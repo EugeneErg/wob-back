@@ -22,9 +22,12 @@ jobs:
       SECURE_COOKIE: 'false'
     steps:
       - uses: actions/checkout@v4
+      - run: sudo ss -ltnup '( sport = :443 or sport = :80 )'
       - run: ./deploy/up.sh
       - run: ./deploy/smoke.sh http://localhost
       - name: Второй запуск ничего не ломает
         run: ./deploy/up.sh && ./deploy/smoke.sh http://localhost
       - if: failure()
-        run: docker compose -f deploy/compose.yaml logs --tail 80
+        run: |
+          sudo ss -ltnup '( sport = :443 or sport = :80 )'
+          docker compose --env-file deploy/.env -f deploy/compose.yaml logs --tail 80
