@@ -32,6 +32,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
                 'stories.public_id',
                 'stories.title',
                 'stories.cover',
+                'stories.open_to_guests',
                 'stories.canonical_since',
                 'releases.id as release_id',
                 'releases.number as version',
@@ -64,6 +65,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
                 'stories.public_id',
                 'stories.title',
                 'stories.cover',
+                'stories.open_to_guests',
                 'releases.id as release_id',
                 'releases.number as version',
                 'releases.content_hash',
@@ -73,22 +75,26 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
         return $rows->map($this->summary(...))->all();
     }
 
-    public function forVisitor(): ?array
+    public function forVisitor(): array
     {
-        $first = $this->canon()[0] ?? null;
+        $canon = $this->canon();
+        $open = static fn (array $story): bool => $story['openToGuests'];
+        $taste = $canon[0] ?? null;
 
-        if ($first === null) {
-            return null;
-        }
-
-        return [...$first, 'preview' => true];
+        return [
+            'canon' => [
+                ...($taste === null || $open($taste) ? [] : [[...$taste, 'preview' => true]]),
+                ...array_filter($canon, $open),
+            ],
+            'published' => array_values(array_filter($this->published(), $open)),
+        ];
     }
 
     public function play(string $storyId, ?string $playerId): ?array
     {
         $story = $this->db->table('stories')
             ->where('public_id', $storyId)
-            ->select(['id', 'public_id', 'title', 'canonical_release_id', 'start_node_id'])
+            ->select(['id', 'public_id', 'title', 'canonical_release_id', 'start_node_id', 'open_to_guests'])
             ->first();
 
         if ($story === null) {
@@ -101,12 +107,12 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
             return null;
         }
 
-        // Signed out, only the first canonical story is on offer at all, and
-        // only a taste of it. Decided inside contentFor rather than here,
+        // Signed out, a story the owner opened comes whole; otherwise only the
+        // first canonical one is on offer at all, and only a taste of it. Decided inside contentFor rather than here,
         // because the trimming and the eligibility are one decision, and one
         // decision belongs in one place: отдельная ручка уровня ходит тем же
         // путём, а гейт, к которому есть второй путь, — не гейт.
-        $preview = $playerId === null;
+        $preview = $playerId === null && !$story->open_to_guests;
         $content = $this->contentFor($storyId, $playerId);
 
         if ($content === null) {
@@ -233,7 +239,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
     {
         $story = $this->db->table('stories')
             ->where('public_id', $storyId)
-            ->select(['id', 'public_id', 'title', 'canonical_release_id', 'start_node_id'])
+            ->select(['id', 'public_id', 'title', 'canonical_release_id', 'start_node_id', 'open_to_guests'])
             ->first();
 
         if ($story === null) {
@@ -248,7 +254,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
 
         $content = self::snapshot((string) $row->content);
 
-        if ($playerId !== null) {
+        if ($playerId !== null || $story->open_to_guests) {
             return $content;
         }
 
@@ -319,6 +325,7 @@ final readonly class DatabaseCatalogReadModel implements CatalogReadModel
             'releaseId' => $row->release_id,
             'version' => (int) $row->version,
             'hash' => $row->content_hash,
+            'openToGuests' => $row->open_to_guests,
         ];
     }
 }

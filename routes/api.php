@@ -41,9 +41,9 @@ Route::post("auth/google", [AuthController::class, "google"]);
 Route::post("auth/dev", [AuthController::class, "dev"]);
 
 // The catalogue is open, and trimmed for whoever is looking. A signed-out
-// visitor gets the first canonical story with one playable level in it; the
-// rest of the content is not sent, so there is nothing in the browser to
-// unlock. This is the only content route that does not require a session,
+// visitor gets the first canonical story with one playable level in it, and
+// in full the stories the site's owner has opened to guests; the rest of the
+// content is not sent, so there is nothing in the browser to unlock. This is the only content route that does not require a session,
 // because it is the one that has to work before there is one.
 Route::get("catalog", [CatalogController::class, "index"]);
 Route::get("catalog/{storyId}", [CatalogController::class, "play"]);
@@ -144,6 +144,9 @@ Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     // within one frozen version of the content.
     Route::get("releases/{releaseId}/records", [RecordController::class, "index"]);
     Route::post("releases/{releaseId}/records", [RecordController::class, "store"]);
+
+    // What people who have not signed in may play. The site's owner only.
+    Route::put("catalog/{storyId}/guests", [CatalogController::class, "guests"]);
 
     // Rating a level, and how the release is doing against the canon bar.
     Route::post("releases/{releaseId}/levels/{levelId}/vote", [VoteController::class, "store"]);

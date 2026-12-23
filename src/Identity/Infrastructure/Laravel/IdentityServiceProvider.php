@@ -7,6 +7,7 @@ namespace Wob\Identity\Infrastructure\Laravel;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\ServiceProvider;
 use Wob\Identity\Application\Port\GoogleIdentityVerifier;
+use Wob\Identity\Application\Query\SiteOwners;
 use Wob\Identity\Domain\Repository\UserRepository;
 use Wob\Identity\Infrastructure\Google\GoogleIdTokenVerifier;
 use Wob\Identity\Infrastructure\Laravel\Auth\IdentityUserProvider;
@@ -34,6 +35,11 @@ final class IdentityServiceProvider extends ServiceProvider
         $this->app->singleton(UserRepository::class, static fn (Container $c): UserRepository => new DatabaseUserRepository(
             $c->make('db')->connection(),
             $c->make(DomainEventBus::class),
+        ));
+
+        $this->app->singleton(SiteOwners::class, static fn (Container $c): SiteOwners => new SiteOwners(
+            $c->make(UserRepository::class),
+            (string) config('wob.owners'),
         ));
 
         // The HTTP client and factories come from the shared provider: sign-in

@@ -202,6 +202,87 @@ final class CatalogTest extends TestCase
         $this->share($this->publishOnly('story-ok', 'Ok'), 'lvl-nowhere')->assertStatus(404);
     }
 
+    public function testTheOwnerOpensAStoryToGuests(): void
+    {
+        config(['wob.owners' => 'someone@else.com, Player@Example.com']);
+        $this->publishOnly('story-open', 'Open to all');
+        $this->publishOnly('story-shut', 'Not this one');
+        $this->crown('story-canon', 'The canon');
+        $this->signIn();
+
+        $shelf = $this->getJson('/api/catalog')->assertOk()->json();
+        self::assertTrue($shelf['owner']);
+        self::assertFalse($shelf['published'][0]['openToGuests']);
+
+        $this->open('story-open', true)->assertOk()->assertJsonPath('openToGuests', true);
+        $this->open('story-open', true)->assertOk();
+        $this->signOutForGood();
+
+        $shelf = $this->getJson('/api/catalog')->assertOk()->json();
+        self::assertSame(['story-open'], array_column($shelf['published'], 'id'));
+        self::assertSame(['story-canon'], array_column($shelf['canon'], 'id'));
+        self::assertTrue($shelf['canon'][0]['preview']);
+        self::assertArrayNotHasKey('owner', $shelf);
+
+        // Whole, down to the last level, by either route.
+        $body = $this->getJson('/api/catalog/story-open')->assertOk()->json();
+        self::assertFalse($body['preview']);
+        self::assertCount(9, $body['levels']);
+        $this->getJson('/api/catalog/story-open/levels/lvl-3-3')->assertOk();
+
+        // One opened, and nothing beside it.
+        $this->getJson('/api/catalog/story-shut')->assertStatus(404);
+        self::assertCount(1, $this->getJson('/api/catalog/story-canon')->json('levels'));
+
+        $this->signIn();
+        $this->open('story-open', false)->assertOk();
+        $this->signOutForGood();
+        self::assertSame([], $this->getJson('/api/catalog')->json('published'));
+        $this->getJson('/api/catalog/story-open')->assertStatus(404);
+        $this->getJson('/api/catalog/story-open/levels/lvl-1-1')->assertStatus(404);
+    }
+
+    /** The canon's taste and an opened canonical story must not both be listed. */
+    public function testAnOpenedCanonicalStoryIsListedOnceAndWhole(): void
+    {
+        $this->crown('story-one', 'The first one');
+        $this->crown('story-two', 'The second one');
+        DB::table('stories')->where('public_id', 'story-one')->update(['open_to_guests' => true]);
+
+        $canon = $this->getJson('/api/catalog')->assertOk()->json('canon');
+        self::assertSame(['story-one'], array_column($canon, 'id'));
+        self::assertArrayNotHasKey('preview', $canon[0]);
+        self::assertCount(9, $this->getJson('/api/catalog/story-one')->json('levels'));
+    }
+
+    public function testNobodyElseOpensStories(): void
+    {
+        $this->publishOnly('story-new', 'New');
+        $this->open('story-new', true)->assertStatus(401);
+
+        // Not even its author, and with no owner named, nobody at all.
+        $this->actingAs(new \Wob\Identity\Infrastructure\Laravel\Auth\SignedInUser($this->authorId));
+        $this->open('story-new', true)->assertStatus(403);
+        self::assertFalse($this->getJson('/api/catalog')->json('owner'));
+        self::assertFalse((bool) DB::table('stories')->where('public_id', 'story-new')->value('open_to_guests'));
+    }
+
+    public function testOnlyAFinishedStoryIsOpened(): void
+    {
+        config(['wob.owners' => 'player@example.com']);
+        $this->authorStory('story-raw', 'Raw');
+        app(PublishReleaseHandler::class)(new PublishRelease($this->authorId, 'story-raw'));
+        $this->signIn();
+
+        $this->open('story-raw', true)->assertStatus(422);
+        $this->open('story-nowhere', true)->assertStatus(404);
+    }
+
+    private function open(string $storyId, bool $open): \Illuminate\Testing\TestResponse
+    {
+        return $this->putJson("/api/catalog/{$storyId}/guests", ['open' => $open]);
+    }
+
     private function share(Release $release, string $levelId): \Illuminate\Testing\TestResponse
     {
         return $this->postJson("/api/releases/{$release->id->value}/levels/{$levelId}/link");
