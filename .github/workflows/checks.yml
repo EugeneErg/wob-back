@@ -1,0 +1,44 @@
+name: Проверки
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Новый пуш в ту же ветку отменяет прежний прогон: ответ нужен про последний.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Сервер
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Настоящий Postgres, а не SQLite: схема держится на jsonb и каскадах.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wob
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: wob_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wob -d wob_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, intl, bcmath, gd, zip
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env
+      - run: mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
+      - run: composer check
