@@ -26,6 +26,11 @@ use Wob\Library\Domain\ValueObject\StoryId;
 use Wob\Publishing\Application\Command\PublishRelease;
 use Wob\Publishing\Application\Handler\PublishReleaseHandler;
 use Wob\Publishing\Domain\Model\Release;
+use Wob\Publishing\Application\Job\VerifyPendingRuns;
+use Wob\Publishing\Domain\Model\SpeedrunRecord;
+use Wob\Publishing\Domain\Service\RunVerifier;
+use Wob\Publishing\Domain\Service\VerificationResult;
+use Wob\Publishing\Domain\ValueObject\ContentSnapshot;
 use Wob\Tests\TestCase;
 
 /**
@@ -95,6 +100,11 @@ final class AwardsTest extends TestCase
         $player = $this->player('runner@example.com');
         $this->submitRun(900);
 
+        // An award is never taken back, so an unchecked time does not earn one.
+        self::assertFalse($this->awards()->has($player, AchievementCatalog::FIRST_RUN));
+
+        $this->verifyRuns();
+
         self::assertTrue($this->awards()->has($player, AchievementCatalog::FIRST_RUN));
 
         // Alone on the board, so first place.
@@ -112,6 +122,7 @@ final class AwardsTest extends TestCase
 
         $player = $this->player('runner@example.com');
         $this->submitRun(900);
+        $this->verifyRuns();
 
         $codes = DB::table('awards')->where('user_id', $player)->pluck('code')->all();
 
@@ -248,6 +259,19 @@ final class AwardsTest extends TestCase
             'rulesVersion' => '1',
             'input' => [],
         ])->assertStatus(201);
+    }
+
+    /** Stand in for the replay worker: every run turns out to be what it claims. */
+    private function verifyRuns(): void
+    {
+        $this->app->instance(RunVerifier::class, new class () implements RunVerifier {
+            public function verify(SpeedrunRecord $record, ContentSnapshot $content): VerificationResult
+            {
+                return VerificationResult::genuine($record->ticks);
+            }
+        });
+
+        $this->app->make(VerifyPendingRuns::class)();
     }
 
     private function boardKey(): string

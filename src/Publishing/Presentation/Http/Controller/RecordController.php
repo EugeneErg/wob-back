@@ -85,7 +85,9 @@ final readonly class RecordController
             'seed' => ['required', 'integer'],
             'rulesVersion' => ['required', 'string', 'max:32'],
             'input' => ['present', 'array'],
-            'input.*' => ['integer'],
+            // The numbers inside are checked by InputLog and RunSegment.
+            'segments' => ['sometimes', 'array'],
+            'checks' => ['sometimes', 'array'],
         ]);
 
         $record = ($this->submit)(new SubmitRun(
@@ -95,9 +97,11 @@ final readonly class RecordController
             $data['scope'] === SpeedrunRecord::SCOPE_STORY ? null : ($data['target'] ?? null),
             $data['category'],
             (int) $data['ticks'],
-            array_map(intval(...), $data['input']),
+            $data['input'],
             (int) $data['seed'],
             $data['rulesVersion'],
+            $data['segments'] ?? [],
+            array_values(array_filter($data['checks'] ?? [], is_int(...))),
         ));
 
         return new JsonResponse([

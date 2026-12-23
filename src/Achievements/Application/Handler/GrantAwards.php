@@ -114,8 +114,13 @@ final readonly class GrantAwards
         }
     }
 
-    /** After a run is submitted: the first one ever, and any placing it earned. */
-    public function afterRunSubmitted(string $runnerId, string $releaseId, string $scope, ?string $targetId, string $category): void
+    /**
+     * After a run is verified: the first one ever, and any placing it earned.
+     *
+     * Not on submission. An award is never taken back, so one handed out for an
+     * unchecked time would outlive the time itself.
+     */
+    public function afterRunVerified(string $runnerId, string $releaseId, string $scope, ?string $targetId, string $category): void
     {
         $this->give($runnerId, AchievementCatalog::FIRST_RUN);
 
@@ -173,6 +178,7 @@ final readonly class GrantAwards
             ->where('release_id', $releaseId)
             ->where('scope', $scope)
             ->where('category', $category)
+            ->whereNotNull('verified_at')
             ->when(
                 $targetId === null,
                 static fn ($q) => $q->whereNull('target_public_id'),

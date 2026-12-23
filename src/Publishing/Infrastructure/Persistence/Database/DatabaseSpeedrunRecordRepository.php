@@ -9,6 +9,7 @@ use Illuminate\Database\ConnectionInterface;
 use Wob\Publishing\Domain\Model\SpeedrunRecord;
 use Wob\Publishing\Domain\Repository\SpeedrunRecordRepository;
 use Wob\Publishing\Domain\ValueObject\ReleaseId;
+use Wob\Publishing\Domain\ValueObject\RunSegment;
 
 final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordRepository
 {
@@ -27,6 +28,8 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             'category' => $record->category,
             'ticks' => $record->ticks,
             'input' => json_encode($record->input, JSON_THROW_ON_ERROR),
+            'segments' => json_encode($record->segments, JSON_THROW_ON_ERROR),
+            'checks' => json_encode($record->checks, JSON_THROW_ON_ERROR),
             'seed' => $record->seed,
             'rules_version' => $record->rulesVersion,
             'verified_at' => $record->verifiedAt(),
@@ -60,6 +63,7 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             ->where('release_id', $releaseId->value)
             ->where('scope', $scope)
             ->where('category', $category)
+            ->whereNull('rejected_at')
             ->when(
                 $targetPublicId === null,
                 static fn ($q) => $q->whereNull('target_public_id'),
@@ -127,9 +131,7 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             'avatar' => $r->avatar_url,
             'ticks' => (int) $r->ticks,
             'setAt' => $r->created_at,
-            // Shown, not hidden. Until the replay worker exists every time is a
-            // claim, and a board that presents claims as verified facts is
-            // lying by omission.
+            // False only on the viewer's own row, while it waits to be checked.
             'verified' => $r->verified_at !== null,
         ])->all();
     }
@@ -141,6 +143,7 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             ->where('scope', SpeedrunRecord::SCOPE_LEVEL)
             ->where('target_public_id', $levelPublicId)
             ->where('runner_id', $runnerId)
+            ->whereNull('rejected_at')
             ->exists();
     }
 
@@ -156,6 +159,7 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             ->where('scope', $scope)
             ->where('category', $category)
             ->where('runner_id', $runnerId)
+            ->whereNull('rejected_at')
             ->when(
                 $targetPublicId === null,
                 static fn ($q) => $q->whereNull('target_public_id'),
@@ -185,6 +189,11 @@ final readonly class DatabaseSpeedrunRecordRepository implements SpeedrunRecordR
             // check by eye, and this is the one that is optional and therefore
             // the one a future insertion would silently displace.
             verifiedAt: $row->verified_at === null ? null : new DateTimeImmutable($row->verified_at),
+            segments: array_map(
+                RunSegment::fromArray(...),
+                json_decode($row->segments, true, 512, JSON_THROW_ON_ERROR),
+            ),
+            checks: json_decode($row->checks, true, 512, JSON_THROW_ON_ERROR),
         );
     }
 }

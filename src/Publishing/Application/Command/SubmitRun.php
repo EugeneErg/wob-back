@@ -13,7 +13,11 @@ namespace Wob\Publishing\Application\Command;
  */
 final readonly class SubmitRun
 {
-    /** @param list<int> $input */
+    /**
+     * @param array<mixed> $input
+     * @param array<mixed> $segments
+     * @param list<int> $checks
+     */
     public function __construct(
         public string $runnerId,
         public string $releaseId,
@@ -24,6 +28,8 @@ final readonly class SubmitRun
         public array $input,
         public int $seed,
         public string $rulesVersion,
+        public array $segments = [],
+        public array $checks = [],
     ) {
     }
 }
