@@ -55,6 +55,7 @@ final class PublishingServiceProvider extends ServiceProvider
             RunVerifier::class,
             static fn (Container $c): RunVerifier => new HttpRunVerifier(
                 (string) config('wob.verifier.endpoint'),
+                $c->make(\Wob\Library\Application\Query\AssetsForContent::class),
                 $c->make(\Psr\Http\Client\ClientInterface::class),
                 $c->make(\Psr\Http\Message\RequestFactoryInterface::class),
                 $c->make(\GuzzleHttp\Psr7\HttpFactory::class),

@@ -7,11 +7,15 @@ namespace Wob\Publishing\Infrastructure\Verification;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use stdClass;
 use Throwable;
+use Wob\Library\Application\Query\AssetsForContent;
+use Wob\Library\Domain\Model\Asset;
 use Wob\Publishing\Domain\Model\SpeedrunRecord;
 use Wob\Publishing\Domain\Service\RunVerifier;
 use Wob\Publishing\Domain\Service\VerificationResult;
 use Wob\Publishing\Domain\ValueObject\ContentSnapshot;
+use Wob\Publishing\Domain\ValueObject\RunSegment;
 
 /**
  * Talks to the Node service that owns the physics.
@@ -25,6 +29,7 @@ final readonly class HttpRunVerifier implements RunVerifier
 {
     public function __construct(
         private string $endpoint,
+        private AssetsForContent $assets,
         private ClientInterface $http,
         private RequestFactoryInterface $requests,
         private StreamFactoryInterface $streams,
@@ -37,21 +42,44 @@ final readonly class HttpRunVerifier implements RunVerifier
             return VerificationResult::unavailable('no verifier configured');
         }
 
-        $level = $record->targetPublicId === null ? null : $content->level($record->targetPublicId);
+        $levels = $this->levelsOf($record, $content);
 
-        if ($level === null) {
+        if ($levels === null) {
             // Not a service failure: the release genuinely does not contain what
             // this run claims to be against.
             return VerificationResult::rejected('unknown-level');
         }
 
-        $payload = json_encode([
-            'level' => $level,
-            'seed' => $record->seed,
-            'input' => $record->input,
+        $payload = [
+            'scope' => $record->scope,
+            'target' => $record->targetPublicId,
+            'category' => $record->category,
             'ticks' => $record->ticks,
             'rulesVersion' => $record->rulesVersion,
-        ], JSON_THROW_ON_ERROR);
+            // A level names its assets instead of holding them, and the worker
+            // has no shelf to look them up on.
+            'assets' => array_map(
+                static fn (Asset $a): array => ['id' => $a->id->value, 'entities' => $a->entities()],
+                ($this->assets)($levels),
+            ),
+        ];
+
+        $payload += $record->scope === SpeedrunRecord::SCOPE_LEVEL
+            ? [
+                'level' => $levels[0],
+                'seed' => $record->seed,
+                'input' => $record->input,
+                'checks' => $record->checks,
+            ]
+            : [
+                // The map travels too: whether the route was open, and whether it
+                // amounts to a finished chapter, is part of what is checked.
+                'story' => ['start' => $content->startNodeId, 'chapters' => $content->chapters],
+                'levels' => $levels,
+                'segments' => $record->segments,
+            ];
+
+        $payload = json_encode($payload, JSON_THROW_ON_ERROR);
 
         try {
             $request = $this->requests->createRequest('POST', $this->endpoint)
@@ -89,5 +117,31 @@ final readonly class HttpRunVerifier implements RunVerifier
             (string) ($body['reason'] ?? 'rejected'),
             isset($body['ticks']) ? (int) $body['ticks'] : null,
         );
+    }
+
+    /**
+     * Every level the run went through, or null if one of them is not here.
+     *
+     * @return non-empty-list<stdClass>|null
+     */
+    private function levelsOf(SpeedrunRecord $record, ContentSnapshot $content): ?array
+    {
+        $ids = $record->scope === SpeedrunRecord::SCOPE_LEVEL
+            ? [(string) $record->targetPublicId]
+            : array_unique(array_map(static fn (RunSegment $s): string => $s->levelId, $record->segments));
+
+        $levels = [];
+
+        foreach ($ids as $id) {
+            $level = $content->level($id);
+
+            if ($level === null) {
+                return null;
+            }
+
+            $levels[] = $level;
+        }
+
+        return $levels === [] ? null : $levels;
     }
 }

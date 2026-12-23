@@ -6,6 +6,7 @@ namespace Wob\Publishing\Application\Job;
 
 use Illuminate\Database\ConnectionInterface;
 use Psr\Log\LoggerInterface;
+use Wob\Achievements\Application\Handler\GrantAwards;
 use Wob\Publishing\Domain\Repository\ReleaseRepository;
 use Wob\Publishing\Domain\Repository\SpeedrunRecordRepository;
 use Wob\Publishing\Domain\Service\RunVerifier;
@@ -20,9 +21,11 @@ use Wob\Shared\Domain\Clock;
  * as long as playing it did. Verification that blocked the response would make
  * finishing a hard level feel like the game had frozen.
  *
- * Rejected runs are deleted rather than flagged. A leaderboard is a claim about
- * who was fastest, and keeping a proven-false time on it under a small label
- * asks every reader to do the filtering the system already did.
+ * Rejected runs leave every board but stay in the table with the reason. They used
+ * to be deleted, on the grounds that a false time has no business on a board —
+ * true, but a refusal is not always the runner's doing: a browser that rounds a
+ * sine differently is enough for an honest run not to reproduce. Deleting those
+ * destroyed the only evidence of what went wrong.
  */
 final readonly class VerifyPendingRuns
 {
@@ -31,6 +34,7 @@ final readonly class VerifyPendingRuns
         private ReleaseRepository $releases,
         private RunVerifier $verifier,
         private ConnectionInterface $db,
+        private GrantAwards $awards,
         private Clock $clock,
         private ?LoggerInterface $log = null,
     ) {
@@ -41,6 +45,11 @@ final readonly class VerifyPendingRuns
     {
         $pending = $this->db->table('speedrun_records')
             ->whereNull('verified_at')
+            ->whereNull('rejected_at')
+            // Never tried first, then whoever has waited longest since the last
+            // try. By age alone, fifty runs nobody can check would hold the
+            // front of the queue forever and nothing behind them would be seen.
+            ->orderByRaw('checked_at asc nulls first')
             ->orderBy('created_at')
             ->limit($batch)
             ->pluck('id');
@@ -62,6 +71,7 @@ final readonly class VerifyPendingRuns
 
             $result = $this->verifier->verify($record, $release->content);
             $tally['checked']++;
+            $this->touch($record->id, []);
 
             // Undecided means the checker could not answer — it was down, or it
             // replied with something unreadable. The record is left exactly as
@@ -77,9 +87,14 @@ final readonly class VerifyPendingRuns
             }
 
             if ($result->genuine) {
-                $this->db->table('speedrun_records')
-                    ->where('id', $id)
-                    ->update(['verified_at' => $this->clock->now(), 'updated_at' => now()]);
+                $this->touch($record->id, ['verified_at' => $this->clock->now()]);
+                $this->awards->afterRunVerified(
+                    $record->runnerId,
+                    $record->releaseId->value,
+                    $record->scope,
+                    $record->targetPublicId,
+                    $record->category,
+                );
 
                 $tally['genuine']++;
 
@@ -93,10 +108,23 @@ final readonly class VerifyPendingRuns
                 'actual' => $result->actualTicks,
             ]);
 
-            $this->db->table('speedrun_records')->where('id', $id)->delete();
+            $this->touch($record->id, [
+                'rejected_at' => $this->clock->now(),
+                'rejected_reason' => substr((string) $result->reason, 0, 64),
+            ]);
             $tally['rejected']++;
         }
 
         return $tally;
+    }
+
+    /** @param array<string, mixed> $outcome */
+    private function touch(string $id, array $outcome): void
+    {
+        $this->db->table('speedrun_records')->where('id', $id)->update([
+            ...$outcome,
+            'checked_at' => $this->clock->now(),
+            'updated_at' => $this->clock->now(),
+        ]);
     }
 }

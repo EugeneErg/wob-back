@@ -316,6 +316,11 @@ and PHP owns the decision, the storage and the leaderboards. In DDD terms it is
 one port with one adapter, `RunVerifier`, and nothing else in the codebase learns
 that a second language exists.
 
+`wob:verify-runs` is on the schedule, once a minute, whenever `WOB_VERIFIER_URL`
+is set. It needs `php artisan schedule:work` in development or a cron line for
+`schedule:run` on a server. A run that does not reproduce leaves the boards but
+keeps its row, with the reason in `rejected_reason`; awards wait for the check.
+
 That is also why `RULES_VERSION` has to be pinned server-side: the physics can
 change under a stored run, and a record from a different solver is not a record
 on this one.

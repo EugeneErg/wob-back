@@ -35,6 +35,7 @@ final readonly class DatabaseLevelClearance implements LevelClearance
             ->where('runner_id', $playerId)
             ->where('scope', 'level')
             ->where('target_public_id', $levelPublicId)
+            ->whereNull('rejected_at')
             ->exists();
 
         if ($ranIt) {

@@ -6,6 +6,7 @@ namespace Wob\Publishing\Domain\Model;
 
 use DateTimeImmutable;
 use Wob\Publishing\Domain\ValueObject\ReleaseId;
+use Wob\Publishing\Domain\ValueObject\RunSegment;
 use Wob\Shared\Domain\Exception\InvariantViolation;
 
 /**
@@ -18,12 +19,9 @@ use Wob\Shared\Domain\Exception\InvariantViolation;
  * The run stores what the player did — the seed and the input log — rather than
  * the number they claim to have achieved. That is what makes verification
  * possible at all: the same input through the same physics produces the same
- * outcome, so the server can check the time instead of believing it. Nothing
- * verifies them yet; verifiedAt stays null until the Node worker that replays
- * them exists, and until then a record is a claim rather than a fact. That is
- * exactly why the field is here and nullable rather than absent — an
- * unverified record must be distinguishable from a checked one, and adding the
- * distinction later would leave every existing row lying about its status.
+ * outcome, so the server can check the time instead of believing it. Until the
+ * Node worker has replayed it, verifiedAt is null and the record is a claim
+ * rather than a fact.
  */
 final class SpeedrunRecord
 {
@@ -34,7 +32,11 @@ final class SpeedrunRecord
     public const ANY_PERCENT = 'any';
     public const HUNDRED_PERCENT = 'hundred';
 
-    /** @param list<int> $input */
+    /**
+     * @param list<int|float> $input
+     * @param list<RunSegment> $segments the visits, for a chapter or a story
+     * @param list<int> $checks
+     */
     public function __construct(
         public readonly string $id,
         public readonly ReleaseId $releaseId,
@@ -48,6 +50,8 @@ final class SpeedrunRecord
         public readonly string $rulesVersion,
         public readonly DateTimeImmutable $setAt,
         private ?DateTimeImmutable $verifiedAt = null,
+        public readonly array $segments = [],
+        public readonly array $checks = [],
     ) {
         if (!in_array($scope, [self::SCOPE_LEVEL, self::SCOPE_CHAPTER, self::SCOPE_STORY], true)) {
             throw InvariantViolation::because(sprintf('"%s" is not something a run can be against', $scope));
@@ -66,6 +70,12 @@ final class SpeedrunRecord
 
         if ($ticks < 1) {
             throw InvariantViolation::because('A run that took no time did not happen');
+        }
+
+        // Only added up when there are any: rows from before the visits were
+        // kept have none, and they still have to be readable.
+        if ($segments !== [] && $ticks !== array_sum(array_map(static fn (RunSegment $s): int => $s->ticks, $segments))) {
+            throw InvariantViolation::because('The time of a run is the sum of its visits');
         }
     }
 
