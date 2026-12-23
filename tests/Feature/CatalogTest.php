@@ -156,6 +156,63 @@ final class CatalogTest extends TestCase
         $this->getJson('/api/catalog')->assertOk()->assertJsonPath('published', []);
     }
 
+    /** A link opens its level to a stranger, and nothing but its level. */
+    public function testALinkOpensOneLevelWithoutSigningIn(): void
+    {
+        $release = $this->publishOnly('story-linked', 'Linked');
+        $this->signIn();
+        $level = $release->content->playableLevelIds()[1];
+        $code = $this->share($release, $level)->assertOk()->json('code');
+
+        // Everybody who shares it shares the same link.
+        self::assertSame($code, $this->share($release, $level)->json('code'));
+        self::assertNotSame($code, $this->share($release, $release->content->playableLevelIds()[0])->json('code'));
+
+        $this->signOutForGood();
+        $body = $this->getJson("/api/links/{$code}")->assertOk()->json();
+
+        self::assertSame($level, $body['level']['id']);
+        self::assertNotEmpty($body['level']['entities']);
+        self::assertSame($release->id->value, $body['releaseId']);
+        self::assertSame('Linked', $body['story']['title']);
+        self::assertArrayHasKey('assets', $body);
+        self::assertArrayNotHasKey('chapters', $body);
+
+        // The shelf has not grown for them, nor has the story opened.
+        self::assertSame([], $this->getJson('/api/catalog')->json('published'));
+        $this->getJson('/api/catalog/story-linked')->assertStatus(404);
+    }
+
+    public function testOnlyASignedInPlayerGivesLinksOut(): void
+    {
+        $release = $this->publishOnly('story-linked', 'Linked');
+
+        $this->share($release, $release->content->playableLevelIds()[0])->assertStatus(401);
+        $this->getJson('/api/links/nosuchcode')->assertStatus(404);
+        $this->getJson('/api/links/' . $release->id->value)->assertStatus(404);
+    }
+
+    public function testAVersionItsAuthorHasNotFinishedCannotBeShared(): void
+    {
+        $this->authorStory('story-raw', 'Raw');
+        $release = app(PublishReleaseHandler::class)(new PublishRelease($this->authorId, 'story-raw'));
+        $this->signIn();
+
+        $this->share($release, $release->content->playableLevelIds()[0])->assertStatus(422);
+        $this->share($this->publishOnly('story-ok', 'Ok'), 'lvl-nowhere')->assertStatus(404);
+    }
+
+    private function share(Release $release, string $levelId): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson("/api/releases/{$release->id->value}/levels/{$levelId}/link");
+    }
+
+    private function signOutForGood(): void
+    {
+        auth()->guard('web')->logout();
+        $this->app['auth']->forgetGuards();
+    }
+
     public function testAnEmptyCanonOffersAVisitorNothingRatherThanFailing(): void
     {
         $body = $this->getJson('/api/catalog')->assertOk()->json();
