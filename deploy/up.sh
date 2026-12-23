@@ -1,7 +1,7 @@
 #!/bin/sh
 # Поднять игру или обновить её до свежей версии. Запускать можно сколько угодно.
 #
-#   DOMAIN=goo.example.com GOOGLE_CLIENT_ID=… ./deploy/up.sh
+#   DOMAIN=goo.example.com GOOGLE_CLIENT_ID=… OWNER_EMAILS=вы@gmail.com ./deploy/up.sh
 #
 # Домен и ключ спрашиваются один раз и остаются в deploy/.env вместе с паролями,
 # которые придумываются здесь же.
@@ -21,6 +21,7 @@ if [ ! -f .env ]; then
   cat > .env <<EOF
 DOMAIN=$DOMAIN
 GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+OWNER_EMAILS=${OWNER_EMAILS:-}
 APP_KEY=base64:$(secret)
 DB_PASSWORD=$(secret | tr -dc 'A-Za-z0-9')
 EOF

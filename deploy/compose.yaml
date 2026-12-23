@@ -26,6 +26,7 @@ x-app: &app
     SESSION_SAME_SITE: lax
     SESSION_SECURE_COOKIE: ${SECURE_COOKIE:-true}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    WOB_OWNER_EMAILS: ${OWNER_EMAILS:-}
     WOB_VERIFIER_URL: http://verifier:8090/verify
   volumes:
     - media:/app/storage/app

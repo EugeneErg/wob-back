@@ -6,20 +6,26 @@ namespace Wob\Publishing\Presentation\Http\Controller;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Wob\Identity\Application\Query\SiteOwners;
+use Wob\Publishing\Application\Handler\OpenToGuestsHandler;
 use Wob\Publishing\Application\Query\CatalogReadModel;
 
 /**
  * What there is to play, and the content to play it with.
  *
  * Open to signed-out visitors on purpose, and trimmed for them just as
- * deliberately: they get the first canonical story and, inside it, one level.
+ * deliberately: they get the first canonical story and, inside it, one level —
+ * plus, whole, whatever the site's owner has opened to them.
  * The trimming happens in the read model rather than here, so there is no
  * route to the full content that skips it.
  */
 final readonly class CatalogController
 {
-    public function __construct(private CatalogReadModel $catalog)
-    {
+    public function __construct(
+        private CatalogReadModel $catalog,
+        private SiteOwners $owners,
+        private OpenToGuestsHandler $openToGuests,
+    ) {
     }
 
     public function index(Request $request): JsonResponse
@@ -27,20 +33,28 @@ final readonly class CatalogController
         $playerId = $this->playerId($request);
 
         if ($playerId === null) {
-            $taste = $this->catalog->forVisitor();
-
-            return new JsonResponse([
-                'canon' => $taste === null ? [] : [$taste],
-                'published' => [],
-                'preview' => true,
-            ]);
+            return new JsonResponse([...$this->catalog->forVisitor(), 'preview' => true]);
         }
 
         return new JsonResponse([
             'canon' => $this->catalog->canon(),
             'published' => $this->catalog->published(),
             'preview' => false,
+            // Asked here rather than remembered at sign-in: the client keeps
+            // its idea of who is signed in for weeks, and a new owner would
+            // not see their buttons until the next sign-in.
+            'owner' => $this->owners->include($playerId),
         ]);
+    }
+
+    public function guests(Request $request, string $storyId): JsonResponse
+    {
+        $data = $request->validate(['open' => ['required', 'boolean']]);
+        $open = (bool) $data['open'];
+
+        ($this->openToGuests)((string) $request->attributes->get('ownerId'), $storyId, $open);
+
+        return new JsonResponse(['id' => $storyId, 'openToGuests' => $open]);
     }
 
     public function play(Request $request, string $storyId): JsonResponse

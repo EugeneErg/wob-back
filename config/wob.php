@@ -10,6 +10,10 @@ return [
         "client_id" => env("GOOGLE_CLIENT_ID", ""),
     ],
 
+    // Whose site this is: addresses of Google accounts, separated by commas.
+    // They choose which stories open without signing in. Empty means nobody.
+    "owners" => (string) env("WOB_OWNER_EMAILS", ""),
+
     "verifier" => [
         // Where the Node service that replays runs is listening.
         //

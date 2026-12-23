@@ -31,13 +31,14 @@ interface CatalogReadModel
     public function published(): array;
 
     /**
-     * The one story a signed-out visitor may see, or null when the canon is
-     * empty. Deliberately singular: the taste of the game is one story, not a
-     * browsable shelf.
+     * What a signed-out visitor may see: the stories the site's owner has opened
+     * to guests, and the first canonical one as a taste — marked
+     * `preview`, because only a single level of it comes. The rest of the canon
+     * is not mentioned.
      *
-     * @return array<string, mixed>|null
+     * @return array{canon: list<array<string, mixed>>, published: list<array<string, mixed>>}
      */
-    public function forVisitor(): ?array;
+    public function forVisitor(): array;
 
     /**
      * A story's playable content, as the given player is allowed to have it.

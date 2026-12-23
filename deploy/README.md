@@ -23,6 +23,7 @@ set -eu
 export HOME=/root
 export DOMAIN=goo.example.com
 export GOOGLE_CLIENT_ID=ваш-ключ.apps.googleusercontent.com
+export OWNER_EMAILS=вы@gmail.com
 apt-get update && apt-get install -y git curl
 curl -fsSL https://get.docker.com | sh
 git clone https://github.com/EugeneErg/wob-back /opt/wob
@@ -31,6 +32,10 @@ git clone https://github.com/EugeneErg/wob-back /opt/wob
 
 То же можно выполнить руками на готовом сервере. Ход установки по user data пишется
 в `/var/log/cloud-init-output.log`.
+
+`OWNER_EMAILS` — почта вашего аккаунта Google; несколько пишутся через запятую. Под
+каждой выпущенной историей у вас появится кнопка «Показать гостям»: такую историю
+играют целиком и без входа.
 
 ## Дальше
 
@@ -45,7 +50,7 @@ docker compose -f deploy/compose.yaml logs -f app   # что происходи�
 Если запуск сорвался с `address already in use` или на скачивании, повторите
 `up.sh`: он продолжит с того же места.
 
-Сменить домен или ключ Google — поправить `deploy/.env` и снова `up.sh`.
+Сменить домен, ключ Google или владельца — поправить `deploy/.env` и снова `up.sh`.
 
 ## Что беречь
 
