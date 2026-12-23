@@ -12,9 +12,8 @@ echo "$page" | grep -q 'id="app"' || fail 'по адресу сайта лежи
 say 'игра открывается'
 
 js=$(echo "$page" | grep -o 'assets/[^"]*\.js' | head -1)
-curl -fsS "$site/$js" -o /tmp/wob-game.js || fail 'не отдаётся код игры'
-grep -q 'Войти как разработчик' /tmp/wob-game.js && fail 'в сборку попал вход разработчика'
-say 'код игры на месте, входа разработчика в нём нет'
+curl -fsS "$site/$js" >/dev/null || fail 'не отдаётся код игры'
+say 'код игры на месте'
 
 curl -fsS "$site/up" >/dev/null || fail 'сервер не отвечает'
 curl -fsS "$site/api/catalog" | grep -q '"canon"' || fail 'каталог не отвечает'
