@@ -20,7 +20,7 @@ final readonly class OwnerId
 {
     public function __construct(public string $value)
     {
-        if (preg_match("/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i", $value) !== 1) {
+        if (preg_match("/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD", $value) !== 1) {
             throw InvariantViolation::because("Owner id must be a UUID");
         }
     }
