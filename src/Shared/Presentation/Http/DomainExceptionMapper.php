@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Wob\Shared\Presentation\Http;
 
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 use Wob\Identity\Application\Exception\AuthenticationFailed;
@@ -36,6 +37,11 @@ final class DomainExceptionMapper
                 "expectedVersion" => $e->expectedVersion,
                 "actualVersion" => $e->actualVersion,
             ]),
+
+            // The headers say when to come back.
+            $e instanceof ThrottleRequestsException => $this
+                ->json(429, "too_many", "Too many requests, try again in a minute")
+                ->withHeaders($e->getHeaders()),
 
             default => null,
         };

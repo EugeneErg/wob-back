@@ -16,3 +16,4 @@
 .phpunit.result.cache
 /deploy/.env
 /deploy/backups
+/database/*.sqlite

@@ -7,6 +7,7 @@ namespace Wob\Media\Infrastructure\Laravel;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
+use Wob\Media\Application\Handler\UploadMediaHandler;
 use Wob\Media\Domain\Port\MediaStore;
 use Wob\Media\Domain\Repository\MediaRepository;
 use Wob\Media\Infrastructure\Persistence\Database\DatabaseMediaRepository;
@@ -26,5 +27,9 @@ final class MediaServiceProvider extends ServiceProvider
         $this->app->singleton(MediaStore::class, static fn (Container $c): MediaStore => new DiskMediaStore(
             Storage::disk((string) config('media.disk', 'local')),
         ));
+
+        $this->app->when(UploadMediaHandler::class)
+            ->needs('$quota')
+            ->give(static fn (): int => (int) config('media.quota_bytes'));
     }
 }

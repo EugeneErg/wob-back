@@ -34,10 +34,10 @@ mkdir -p backups
 
 docker compose up -d --build --wait --wait-timeout 300
 
-# Пустая витрина — плохая первая встреча. История ставится, только если нет ни
-# одной.
+# Пустая витрина — плохая первая встреча, и гость встречается с ней первым.
+# История ставится, только если нет ни одной.
 if [ "$(docker compose exec -T db psql -U wob -Atc 'select count(*) from stories')" = 0 ]; then
-  docker compose exec -T app php artisan wob:import deploy/first-story.json --user=author@wob.local --release
+  docker compose exec -T app php artisan wob:import deploy/first-story.json --user=author@wob.local --release --guests
 fi
 
 docker image prune -f >/dev/null

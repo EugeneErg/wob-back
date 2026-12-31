@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Wob\Shared\Infrastructure\Laravel;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Wob\Shared\Domain\Clock;
 use Wob\Shared\Domain\DomainEventBus;
@@ -38,5 +41,20 @@ final class SharedServiceProvider extends ServiceProvider
 
         $this->app->singleton(Clock::class, SystemClock::class);
         $this->app->singleton(DomainEventBus::class, LaravelDomainEventBus::class);
+    }
+
+    /**
+     * How often one visitor may ask, per minute.
+     *
+     * Not a quota on people — each number is well above what a hand can do —
+     * but a stop for a script: signing in checks a signature, a run is replayed
+     * by a single worker, and an upload takes disk.
+     */
+    public function boot(): void
+    {
+        foreach (['sign-in' => 20, 'upload' => 120, 'import' => 20, 'run' => 60] as $name => $perMinute) {
+            RateLimiter::for($name, static fn (Request $request): Limit => Limit::perMinute($perMinute)
+                ->by($name . ':' . (auth()->guard('web')->id() ?? $request->ip())));
+        }
     }
 }

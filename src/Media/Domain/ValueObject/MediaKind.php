@@ -53,6 +53,8 @@ enum MediaKind: string
         'audio/ogg' => 'sound',
         'audio/mpeg' => 'sound',
         'audio/wav' => 'sound',
+        // The same format under the name PHP reads from the bytes.
+        'audio/x-wav' => 'sound',
         'audio/webm' => 'sound',
     ];
 
@@ -94,7 +96,7 @@ enum MediaKind: string
             'video/webm', 'audio/webm' => 'webm',
             'audio/ogg' => 'ogg',
             'audio/mpeg' => 'mp3',
-            'audio/wav' => 'wav',
+            'audio/wav', 'audio/x-wav' => 'wav',
             default => '',
         };
     }

@@ -7,6 +7,7 @@ namespace Wob\Media\Presentation\Http\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Wob\Library\Domain\ValueObject\OwnerId;
 use Wob\Media\Application\Command\UploadMedia;
@@ -15,6 +16,7 @@ use Wob\Media\Domain\Model\Media;
 use Wob\Media\Domain\Port\MediaStore;
 use Wob\Media\Domain\Repository\MediaRepository;
 use Wob\Media\Domain\ValueObject\MediaId;
+use Wob\Media\Presentation\Http\ByteRange;
 use Wob\Shared\Domain\Exception\InvariantViolation;
 use Wob\Shared\Domain\Exception\NotFound;
 
@@ -72,7 +74,7 @@ final readonly class MediaController
      * question from "give me this file", and knowing an id is still the only
      * way in — the shelf is what turns ids into something browsable.
      */
-    public function show(string $id): StreamedResponse
+    public function show(Request $request, string $id): Response
     {
         $media = $this->media->find(new MediaId($id));
 
@@ -80,14 +82,34 @@ final readonly class MediaController
             throw NotFound::of('Media', $id);
         }
 
-        return $this->stream($media);
+        return $this->stream($media, $request->headers->get('Range'));
     }
 
-    private function stream(Media $media): StreamedResponse
+    private function stream(Media $media, ?string $asked): Response
     {
+        $size = $media->bytes();
+        $range = ByteRange::from($asked, $size);
+
+        if ($range === false) {
+            return new Response('', 416, ['Content-Range' => "bytes */{$size}"]);
+        }
+
+        [$from, $length] = $range === null ? [0, $size] : [$range->from, $range->length()];
+
         $headers = [
             'Content-Type' => $media->mime(),
-            'Content-Length' => (string) $media->bytes(),
+            'Content-Length' => (string) $length,
+
+            // Safari plays no video from a server that cannot answer in pieces.
+            'Accept-Ranges' => 'bytes',
+            ...($range === null ? [] : ['Content-Range' => $range->header($size)]),
+
+            // An uploaded SVG may carry a script, and this is the domain the
+            // session lives on. The game reads a film as text and strips it,
+            // but a file can also be opened by its address: sandboxed, it has
+            // no origin, and nothing in it runs.
+            'Content-Security-Policy' => "default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; sandbox",
+            'X-Content-Type-Options' => 'nosniff',
 
             // The bytes for one id never change — the id is minted per upload
             // and nothing overwrites it — so this is one of the few things in
@@ -104,10 +126,24 @@ final readonly class MediaController
 
         $stream = $this->store->readStream($media->path());
 
-        return new StreamedResponse(static function () use ($stream): void {
-            fpassthru($stream);
+        return new StreamedResponse(static function () use ($stream, $from, $length): void {
+            // A file from object storage may be a stream that only goes forward.
+            if (stream_get_meta_data($stream)['seekable']) {
+                fseek($stream, $from);
+            } else {
+                for ($skip = $from; $skip > 0 && !feof($stream);) {
+                    $skip -= strlen((string) fread($stream, min(65536, $skip)));
+                }
+            }
+
+            for ($left = $length; $left > 0 && !feof($stream);) {
+                $piece = (string) fread($stream, min(65536, $left));
+                $left -= strlen($piece);
+                echo $piece;
+            }
+
             fclose($stream);
-        }, 200, $headers);
+        }, $range === null ? 200 : 206, $headers);
     }
 
     private function owner(Request $request): OwnerId

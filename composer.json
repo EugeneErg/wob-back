@@ -5,9 +5,9 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "firebase/php-jwt": "7.1",
+        "firebase/php-jwt": "^7.1",
         "guzzlehttp/guzzle": "^7.8",
-        "laravel/framework": "13.29",
+        "laravel/framework": "^13.50",
         "laravel/sanctum": "^4.0",
         "ramsey/uuid": "^4.7"
     },

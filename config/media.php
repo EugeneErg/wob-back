@@ -12,4 +12,7 @@ return [
      * Nothing else has to change.
      */
     'disk' => env('MEDIA_DISK', 'local'),
+
+    // How much one author may keep, in bytes. Zero means no limit.
+    'quota_bytes' => (int) env('MEDIA_QUOTA_MB', 1024) * 1024 * 1024,
 ];

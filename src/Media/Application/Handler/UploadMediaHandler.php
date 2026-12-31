@@ -18,6 +18,8 @@ final readonly class UploadMediaHandler
     public function __construct(
         private MediaRepository $media,
         private MediaStore $store,
+        /** Everything one author may keep, in bytes; zero means no limit. */
+        private int $quota = 0,
     ) {
     }
 
@@ -44,6 +46,14 @@ final readonly class UploadMediaHandler
                 $kind->value,
                 self::human($bytes),
                 self::human($kind->maxBytes()),
+            ));
+        }
+
+        // One disk serves everybody, and a full one stops saves for everybody.
+        if ($this->quota > 0 && $this->media->bytesOwnedBy($command->owner) + $bytes > $this->quota) {
+            throw InvariantViolation::because(sprintf(
+                'Your files already take almost all of the %s an account may keep',
+                self::human($this->quota),
             ));
         }
 

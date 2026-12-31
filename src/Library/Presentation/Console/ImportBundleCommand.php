@@ -64,6 +64,7 @@ final class ImportBundleCommand extends Command
         {--media-root= : folder those file paths are relative to}
         {--release : publish a release and mark it cleared by its author}
         {--canon : after releasing, work out whether it takes the canon crown}
+        {--guests : after releasing, open the story to people who have not signed in}
         {--dry-run : read and check the file, change nothing}';
 
     protected $description = 'Import a bundle into the library, optionally releasing it';
@@ -323,6 +324,13 @@ final class ImportBundleCommand extends Command
             $releases->save($release);
 
             $this->info("  released {$storyId}");
+
+            if ($this->option('guests')) {
+                // Whoever runs commands on the server is its owner, so the
+                // question the site asks in a browser is already answered.
+                $db->table('stories')->where('public_id', $storyId)->update(['open_to_guests' => true]);
+                $this->line('  open to guests');
+            }
 
             if ($this->option('canon')) {
                 $crowned = ($canon)($release->id);
