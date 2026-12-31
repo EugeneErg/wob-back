@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./deploy/up.sh
       - run: ./deploy/smoke.sh http://localhost
+      - name: Гостю есть во что играть
+        run: curl -fsS http://localhost/api/catalog | grep -q '"openToGuests":true'
       - name: Второй запуск ничего не ломает
         run: ./deploy/up.sh && ./deploy/smoke.sh http://localhost
       - name: База возвращается из копии

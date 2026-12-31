@@ -6,6 +6,14 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# В чужой рамке по кнопкам игры можно водить чужой рукой.
+		X-Frame-Options DENY
+		-Server
+	}
+
 	# Игра и сервер на одном адресе: кука сессии ходит только между своими.
 	@server path /api/* /sanctum/* /up
 	handle @server {

@@ -67,6 +67,16 @@ final class ImportCommandTest extends TestCase
         self::assertNotNull($release->author_cleared_at);
     }
 
+    /** A fresh site would otherwise greet its first guest with an empty shelf. */
+    public function testAnImportCanOpenTheStoryToGuests(): void
+    {
+        $this->artisan('wob:import', [
+            'file' => $this->bundleFile(), '--user' => 'a@example.test', '--release' => true, '--guests' => true,
+        ])->assertSuccessful();
+
+        $this->getJson('/api/catalog')->assertOk()->assertJsonPath('published.0.openToGuests', true);
+    }
+
     public function testADryRunChangesNothing(): void
     {
         $this->artisan('wob:import', ['file' => $this->bundleFile(), '--dry-run' => true])

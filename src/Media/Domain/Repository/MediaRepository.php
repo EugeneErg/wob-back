@@ -16,4 +16,7 @@ interface MediaRepository
 
     /** @return list<Media> newest first */
     public function ownedBy(OwnerId $owner): array;
+
+    /** How much space this author already takes, in bytes. */
+    public function bytesOwnedBy(OwnerId $owner): int;
 }

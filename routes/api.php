@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Wob\Identity\Presentation\Http\Controller\AuthController;
 use Wob\Identity\Presentation\Http\Middleware\ResolveDomainUser;
@@ -34,7 +38,7 @@ use Wob\Publishing\Presentation\Http\Controller\VoteController;
  * meant to be played by strangers, and that is the thing worth caching forever.
  */
 
-Route::post("auth/google", [AuthController::class, "google"]);
+Route::post("auth/google", [AuthController::class, "google"])->middleware("throttle:sign-in");
 
 // Вход без Google. Отвечает 404 везде, кроме локальной разработки с явно
 // включённым WOB_DEV_LOGIN — см. AuthController::dev.
@@ -65,7 +69,16 @@ Route::get("links/{code}", [LinkController::class, "show"]);
 //
 // Закрытым остаётся список, а не файл: «что у меня есть» и «дай этот файл» —
 // разные вопросы, и ид по-прежнему единственный вход.
-Route::get("media/{id}", [MediaController::class, "show"]);
+//
+// Без сессии вовсе. Ответ кешируется для всех, и кука сессии в нём досталась бы
+// чужому из общего кеша; а история из сотен картинок заводила бы гостю по строке
+// в таблице сессий на каждую.
+Route::get("media/{id}", [MediaController::class, "show"])->withoutMiddleware([
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+    PreventRequestForgery::class,
+]);
 
 Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     Route::get("auth/me", [AuthController::class, "me"]);
@@ -75,7 +88,7 @@ Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     // a chapter or a level — the bytes never travel inside a bundle, which is
     // the entire reason this exists: a library export is a document, and a
     // sixty-megabyte video base64ed into it is not.
-    Route::post("media", [MediaController::class, "upload"]);
+    Route::post("media", [MediaController::class, "upload"])->middleware("throttle:upload");
     Route::get("media", [MediaController::class, "index"]);
 
     // The author's shelf of reusable pieces. Owned by them, not by any one
@@ -92,7 +105,7 @@ Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     // Files. Import is how a library that has lived in localStorage since the
     // beginning moves into an account, so it comes before releases or records.
     Route::get("library/export", [BundleController::class, "exportLibrary"]);
-    Route::post("library/import", [BundleController::class, "import"]);
+    Route::post("library/import", [BundleController::class, "import"])->middleware("throttle:import");
 
     Route::post("stories", [StoryController::class, "create"]);
     Route::get("stories/{storyId}", [StoryController::class, "show"]);
@@ -143,7 +156,7 @@ Route::middleware(ResolveDomainUser::class)->group(static function (): void {
     // Leaderboards. Scoped to a release, because times are only comparable
     // within one frozen version of the content.
     Route::get("releases/{releaseId}/records", [RecordController::class, "index"]);
-    Route::post("releases/{releaseId}/records", [RecordController::class, "store"]);
+    Route::post("releases/{releaseId}/records", [RecordController::class, "store"])->middleware("throttle:run");
 
     // What people who have not signed in may play. The site's owner only.
     Route::put("catalog/{storyId}/guests", [CatalogController::class, "guests"]);

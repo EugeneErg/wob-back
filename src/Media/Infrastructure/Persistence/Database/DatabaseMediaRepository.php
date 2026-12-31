@@ -50,6 +50,11 @@ final readonly class DatabaseMediaRepository implements MediaRepository
         return array_map($this->hydrate(...), iterator_to_array($rows));
     }
 
+    public function bytesOwnedBy(OwnerId $owner): int
+    {
+        return (int) $this->db->table('media')->where('owner_id', $owner->value)->sum('bytes');
+    }
+
     private function hydrate(stdClass $row): Media
     {
         return new Media(

@@ -192,6 +192,95 @@ final class MediaTest extends TestCase
             ->assertJsonPath('error.code', 'invalid');
     }
 
+    /** PHP reads a wav as audio/x-wav, and for a while no wav could be uploaded. */
+    public function testAWavUploads(): void
+    {
+        $this->signIn('author');
+
+        $path = tempnam(sys_get_temp_dir(), 'wob');
+        file_put_contents($path, 'RIFF' . pack('V', 44) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8)
+            . 'data' . pack('V', 8) . str_repeat("\x80", 8));
+
+        $this->post('/api/media', ['file' => new UploadedFile($path, 'knock.wav', 'audio/wav', null, true)])
+            ->assertStatus(201)
+            ->assertJsonPath('kind', 'sound');
+    }
+
+    /**
+     * Files come from strangers and are served from the domain the session
+     * lives on, and an SVG opened by its address may run a script. Sandboxed,
+     * it has nothing to run and nobody's cookie to run it with.
+     */
+    public function testAFileOpenedByItsAddressCannotActAsThePlayer(): void
+    {
+        $this->signIn('author');
+
+        $path = tempnam(sys_get_temp_dir(), 'wob');
+        file_put_contents($path, '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+        $url = $this->post('/api/media', ['file' => new UploadedFile($path, 'film.svg', 'image/svg+xml', null, true)])
+            ->assertStatus(201)->json('url');
+
+        $got = $this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $policy = (string) $got->headers->get('Content-Security-Policy');
+
+        self::assertStringContainsString("default-src 'none'", $policy);
+        self::assertMatchesRegularExpression('/(^|; )sandbox$/', $policy);
+    }
+
+    /** The answer is cached for everybody, so nobody's session may be in it. */
+    public function testAFileCarriesNoCookies(): void
+    {
+        $this->signIn('author');
+        $url = $this->post('/api/media', ['file' => $this->pngFile('a.png')])->json('url');
+
+        self::assertSame([], $this->get($url)->assertOk()->headers->getCookies());
+    }
+
+    /** Safari asks for the first two bytes of a video and gives up if it gets them all. */
+    #[DataProvider('pieces')]
+    public function testAFileIsServedInPieces(string $asked, int $status, ?string $range, ?int $from, int $length): void
+    {
+        $this->signIn('author');
+        $file = $this->pngFile('a.png');
+        $bytes = (string) file_get_contents($file->getPathname());
+        $url = $this->post('/api/media', ['file' => $file])->json('url');
+        $size = strlen($bytes);
+
+        $got = $this->get($url, ['Range' => $asked])->assertStatus($status);
+
+        self::assertSame($range === null ? null : strtr($range, ['L' => $size - 4, 'E' => $size - 1, 'N' => $size]), $got->headers->get('Content-Range'));
+
+        if ($from !== null) {
+            self::assertSame(substr($bytes, $from, $length), $got->streamedContent());
+        }
+    }
+
+    /** @return iterable<string, array{string, int, ?string, ?int, int}> */
+    public static function pieces(): iterable
+    {
+        yield 'the first two' => ['bytes=0-1', 206, 'bytes 0-1/N', 0, 2];
+        yield 'from the middle' => ['bytes=10-19', 206, 'bytes 10-19/N', 10, 10];
+        yield 'the last four' => ['bytes=-4', 206, 'bytes L-E/N', -4, 4];
+        yield 'past the end' => ['bytes=100000-', 416, 'bytes */N', null, 0];
+        yield 'several at once: the whole file' => ['bytes=0-1,4-5', 200, null, 0, 100000];
+        yield 'nonsense: the whole file' => ['bytes=5-2', 200, null, 0, 100000];
+    }
+
+    public function testAnAuthorCannotFillTheDisk(): void
+    {
+        config(['media.quota_bytes' => 100]);
+        $this->signIn('author');
+
+        $this->post('/api/media', ['file' => $this->pngFile('a.png')])->assertStatus(201);
+        $this->post('/api/media', ['file' => $this->pngFile('b.png')])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'invalid');
+
+        // Somebody else's space is their own.
+        $this->signIn('stranger');
+        $this->post('/api/media', ['file' => $this->pngFile('c.png')])->assertStatus(201);
+    }
+
     public function testUploadingNeedsASession(): void
     {
         $this->post('/api/media', ['file' => $this->pngFile('x.png')])
